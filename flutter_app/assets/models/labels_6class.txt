@@ -1,0 +1,6 @@
+Outerwear
+Pants
+Shirt
+Shoes
+Skirt_Dress
+T-Shirt_Top

@@ -148,7 +148,7 @@ class ScanPipeline {
       final pipeline = ScanPipeline(
         matting: await Interpreter.fromAsset('assets/models/u2netp_320.tflite'),
         classifier: await Interpreter.fromAsset(
-          'assets/models/garment_classifier.tflite',
+          'assets/models/garment_classifier_6class.tflite',
         ),
         detector: await _loadDetector(),
       );
