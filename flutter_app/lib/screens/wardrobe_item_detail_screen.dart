@@ -9,6 +9,7 @@ import '../state/wardrobe_sync.dart';
 import '../theme/app_theme.dart';
 import '../widgets/placeholder_image.dart';
 import '../widgets/note.dart';
+import '../widgets/app_snackbar.dart';
 
 /// Detail of one wardrobe item plus the pieces it pairs with.
 ///
@@ -96,14 +97,14 @@ class _WardrobeItemDetailScreenState extends State<WardrobeItemDetailScreen> {
       isScrollControlled: true,
       backgroundColor: AppColors.of(context).sheet,
       shape: const RoundedRectangleBorder(borderRadius: AppRadius.sheet),
-      builder: (_) => _EditSheet(item: _item),
+      builder: (_) => WardrobeEditSheet(item: _item),
     );
     if (edited == null || !mounted) return;
     try {
       await saveWardrobeItem(edited);
       if (!mounted) return;
       setState(() => _item = edited);
-      showNote(context, 'Perubahan tersimpan');
+      showSuccessSnackBar(context, 'Perubahan tersimpan');
     } on WardrobeException catch (e) {
       if (mounted) showNote(context, e.message);
     }
@@ -216,16 +217,19 @@ class _TopBar extends StatelessWidget {
 }
 
 /// Name, brand and category of one garment. Pops the edited copy.
-class _EditSheet extends StatefulWidget {
-  const _EditSheet({required this.item});
+///
+/// Shared: the detail page edits one item with it, and the catalog's selection
+/// mode reuses it for a single selected tile.
+class WardrobeEditSheet extends StatefulWidget {
+  const WardrobeEditSheet({super.key, required this.item});
 
   final WardrobeItem item;
 
   @override
-  State<_EditSheet> createState() => _EditSheetState();
+  State<WardrobeEditSheet> createState() => _WardrobeEditSheetState();
 }
 
-class _EditSheetState extends State<_EditSheet> {
+class _WardrobeEditSheetState extends State<WardrobeEditSheet> {
   late final TextEditingController _name = TextEditingController(
     text: widget.item.name,
   );
@@ -634,21 +638,66 @@ class _CombineButton extends StatelessWidget {
 
   /// Stores the base item plus its recommended partners as a saved combination.
   Future<void> _save(BuildContext context) async {
+    // Same rules as the outfit builder: overall score must meet the threshold
+    // and the name is asked for, not auto-generated.
+    final outfit = [item, ...matches.map((m) => m.item)];
+    final score = outfitScore(outfit);
+    const threshold = 0.6;
     if (matches.isEmpty) {
       showNote(context, 'Belum ada item untuk dikombinasikan');
       return;
     }
+    final hasTop = outfit.any((i) => i.category == 'Tops');
+    final hasBottom = outfit.any((i) => i.category == 'Bottoms');
+    if (!hasTop || !hasBottom) {
+      showNote(
+        context,
+        'Pastikan atasan (Tops) dan bawahan (Bottoms) terisi sebelum menyimpan',
+      );
+      return;
+    }
+    if (score < threshold) {
+      showNote(context, 'Skor kombinasi belum memenuhi batas minimum');
+      return;
+    }
+    var enteredName = 'Kombinasi ${item.name}';
+    final chosenName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Nama Kombinasi'),
+        content: TextFormField(
+          initialValue: enteredName,
+          autofocus: true,
+          onChanged: (value) => enteredName = value,
+          decoration: const InputDecoration(
+            hintText: 'Nama kombinasi, mis. Kuliah Senin',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(enteredName),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (chosenName == null) return;
+    final name = chosenName.trim();
     try {
       await saveOutfit(
         SavedOutfit(
           id: newOutfitId(),
-          name: 'Setelan ${item.name}',
-          itemIds: [item.id, ...matches.map((m) => m.item.id)],
-          threshold: 0.80,
+          name: name.isEmpty ? 'Kombinasi ${item.name}' : name,
+          itemIds: outfit.map((i) => i.id).toList(),
+          threshold: threshold,
         ),
       );
       if (context.mounted) {
-        showNote(context, 'Kombinasi tersimpan di tab Kombinasi');
+        showSuccessSnackBar(context, 'Kombinasi tersimpan di tab Kombinasi');
       }
     } on OutfitException catch (e) {
       if (context.mounted) showNote(context, e.message);

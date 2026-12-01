@@ -9,7 +9,9 @@ import '../navigation.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/home_bottom_nav.dart';
+import '../widgets/app_snackbar.dart';
 import 'login_screen.dart';
+import 'onboarding_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.showNav = true});
@@ -241,7 +243,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _photoUrl = imageUrl;
           _isUploadingPhoto = false;
         });
-        _showSnackBar('Foto profil berhasil diperbarui!');
+        showSuccessSnackBar(context, 'Foto profil berhasil diperbarui!');
       }
     } catch (e) {
       if (mounted) {
@@ -418,7 +420,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       globalUserName.value = updated.displayName;
 
                       Navigator.pop(modalContext);
-                      _showSnackBar('Profil berhasil diperbarui!');
+                      showSuccessSnackBar(
+                        context,
+                        'Profil berhasil diperbarui!',
+                      );
                     } catch (_) {
                       if (!modalContext.mounted) return;
                       _showSnackBar('Gagal menyimpan profil.');
@@ -505,6 +510,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildPasswordRuleItem(bool met, String label, AppPalette palette) {
+    final color = met ? Colors.green.shade400 : palette.inkMuted;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Icon(
+            met ? Icons.check_circle : Icons.radio_button_unchecked,
+            size: 15,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                height: 16 / 12,
+                color: color,
+                fontWeight: met ? FontWeight.w500 : FontWeight.normal,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // --- MODAL FORM INPUT PASSWORD BARU ---
   void _showChangePasswordBottomSheet(AppPalette palette) {
     final TextEditingController passwordController = TextEditingController();
@@ -517,83 +550,123 @@ class _ProfileScreenState extends State<ProfileScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (modalContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 24,
-            bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Ubah Kata Sandi Baru',
-                style: GoogleFonts.bricolageGrotesque(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: palette.ink,
-                ),
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final pw = passwordController.text;
+            final hasMinLength = pw.length >= 8;
+            final hasUppercase = RegExp(r'[A-Z]').hasMatch(pw);
+            final hasLowercase = RegExp(r'[a-z]').hasMatch(pw);
+            final hasDigit = RegExp(r'\d').hasMatch(pw);
+            final isPasswordValid =
+                hasMinLength && hasUppercase && hasLowercase && hasDigit;
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 24,
+                bottom: MediaQuery.of(modalContext).viewInsets.bottom + 24,
               ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                decoration: InputDecoration(
-                  hintText: 'Masukkan password baru (min. 6 karakter)',
-                  filled: true,
-                  fillColor: palette.canvas,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                ),
-                style: TextStyle(color: palette.ink, fontSize: 16),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: palette.accent,
-                    foregroundColor: palette.onAccent,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Ubah Kata Sandi Baru',
+                    style: GoogleFonts.bricolageGrotesque(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: palette.ink,
                     ),
-                    elevation: 0,
                   ),
-                  onPressed: () async {
-                    final newPassword = passwordController.text.trim();
-                    if (newPassword.length < 6) {
-                      _showSnackBar('Password minimal 6 karakter.');
-                      return;
-                    }
-                    try {
-                      await authService.updatePassword(newPassword);
-                      if (!mounted || !modalContext.mounted) return;
-                      Navigator.pop(modalContext);
-                      _showSnackBar(
-                        'Kata sandi berhasil diperbarui di database!',
-                      );
-                    } catch (e) {
-                      if (!modalContext.mounted) return;
-                      _showSnackBar('Gagal memperbarui kata sandi: $e');
-                    }
-                  },
-                  child: const Text(
-                    'Simpan Kata Sandi',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: passwordController,
+                    obscureText: true,
+                    onChanged: (_) => setSheetState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'Masukkan password baru',
+                      filled: true,
+                      fillColor: palette.canvas,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                    ),
+                    style: TextStyle(color: palette.ink, fontSize: 16),
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  _buildPasswordRuleItem(
+                    hasMinLength,
+                    'Minimal 8 karakter',
+                    palette,
+                  ),
+                  _buildPasswordRuleItem(
+                    hasUppercase,
+                    'Mengandung minimal 1 huruf besar (A-Z)',
+                    palette,
+                  ),
+                  _buildPasswordRuleItem(
+                    hasLowercase,
+                    'Mengandung minimal 1 huruf kecil (a-z)',
+                    palette,
+                  ),
+                  _buildPasswordRuleItem(
+                    hasDigit,
+                    'Mengandung minimal 1 angka (0-9)',
+                    palette,
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: palette.accent,
+                        foregroundColor: palette.onAccent,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        elevation: 0,
+                      ),
+                      onPressed: () async {
+                        final newPassword = passwordController.text.trim();
+                        if (!isPasswordValid) {
+                          _showSnackBar(
+                            'Password harus minimal 8 karakter, ada huruf besar, huruf kecil, dan angka.',
+                          );
+                          return;
+                        }
+                        try {
+                          await authService.updatePassword(newPassword);
+                          if (!mounted || !modalContext.mounted) return;
+                          Navigator.pop(modalContext);
+                          showSuccessSnackBar(
+                            context,
+                            'Kata sandi berhasil diperbarui di database!',
+                          );
+                        } catch (e) {
+                          if (!modalContext.mounted) return;
+                          _showSnackBar('Gagal memperbarui kata sandi: $e');
+                        }
+                      },
+                      child: const Text(
+                        'Simpan Kata Sandi',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -666,6 +739,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           globalThemeMode.value = val
                               ? ThemeMode.dark
                               : ThemeMode.light;
+                          showSuccessSnackBar(
+                            context,
+                            isId
+                                ? 'Preferensi tema berhasil diubah'
+                                : 'Theme preference updated',
+                          );
                         },
                       ),
                       const Divider(),
@@ -698,6 +777,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         onTap: () {
                           globalLanguage.value = isId ? 'en' : 'id';
+                          showSuccessSnackBar(
+                            context,
+                            isId
+                                ? 'Language updated to English'
+                                : 'Bahasa berhasil diubah ke Bahasa Indonesia',
+                          );
                         },
                       ),
                       const SizedBox(height: 8),
@@ -864,10 +949,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           palette,
                           icon: Icons.lock_outline,
                           title: isId ? 'Data & Privasi' : 'Data & Privacy',
-                          onTap: () => _showDataPrivacyBottomSheet(
-                            palette,
-                            isId,
-                          ), // <--- Hubungkan ke sini
+                          onTap: () =>
+                              _showDataPrivacyBottomSheet(palette, isId),
+                        ),
+                        const SizedBox(height: 12),
+                        _settingsTile(
+                          palette,
+                          icon: Icons.menu_book_outlined,
+                          title: isId ? 'Panduan Penggunaan' : 'User Guide',
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const OnboardingScreen(),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 36),
 
@@ -878,21 +974,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               showDialog(
                                 context: context,
                                 builder: (dialogContext) => AlertDialog(
+                                  backgroundColor: palette.sheet,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
                                   title: Text(
                                     isId
                                         ? 'Konfirmasi Keluar'
                                         : 'Confirm Log Out',
+                                    style: TextStyle(
+                                      color: palette.ink,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                   content: Text(
                                     isId
                                         ? 'Apakah Anda yakin ingin keluar dari akun?'
                                         : 'Are you sure you want to log out?',
+                                    style: TextStyle(color: palette.inkMuted),
                                   ),
                                   actions: [
                                     TextButton(
                                       onPressed: () =>
                                           Navigator.pop(dialogContext),
-                                      child: Text(isId ? 'Batal' : 'Cancel'),
+                                      child: Text(
+                                        isId ? 'Batal' : 'Cancel',
+                                        style: TextStyle(
+                                          color: palette.inkMuted,
+                                        ),
+                                      ),
                                     ),
                                     TextButton(
                                       onPressed: () async {

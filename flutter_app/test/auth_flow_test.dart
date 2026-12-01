@@ -13,6 +13,13 @@ class _FailingAuthService implements AuthService {
   AuthUser? get currentUser => null;
 
   @override
+  Stream<AuthUser?> get onAuthStateChange => const Stream.empty();
+
+  @override
+  Future<void> signInWithGoogle() async =>
+      throw const AuthException('Gagal membuka login Google.');
+
+  @override
   Future<AuthUser> signIn({
     required String email,
     required String password,
@@ -73,7 +80,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
     await tester.enterText(find.byType(TextField).at(0), 'Isabella');
     await tester.enterText(find.byType(TextField).at(1), 'isabella@gayaku.id');
-    await tester.enterText(find.byType(TextField).at(2), 'rahasia123');
+    await tester.enterText(find.byType(TextField).at(2), 'Rahasia123');
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign Up'));
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Up'));
     await tester.pumpAndSettle();

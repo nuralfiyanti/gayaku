@@ -30,7 +30,11 @@ class AuthException implements Exception {
 abstract class AuthService {
   AuthUser? get currentUser;
 
+  Stream<AuthUser?> get onAuthStateChange;
+
   Future<AuthUser> signIn({required String email, required String password});
+
+  Future<void> signInWithGoogle();
 
   /// Returns null when the backend wants the email confirmed first, so the
   /// caller can tell the user to check their inbox instead of opening Home.
@@ -65,10 +69,18 @@ class DemoAuthService implements AuthService {
   AuthUser? get currentUser => _user;
 
   @override
+  Stream<AuthUser?> get onAuthStateChange => Stream.value(_user);
+
+  @override
   Future<AuthUser> signIn({
     required String email,
     required String password,
   }) async => _user = _userFor(email, '');
+
+  @override
+  Future<void> signInWithGoogle() async {
+    _user = _userFor('demo.google@gayaku.app', 'Demo Google User');
+  }
 
   @override
   Future<AuthUser?> signUp({
@@ -120,6 +132,13 @@ class SupabaseAuthService implements AuthService {
   }
 
   @override
+  Stream<AuthUser?> get onAuthStateChange =>
+      _client.auth.onAuthStateChange.map((data) {
+        final user = data.session?.user;
+        return user == null ? null : _fromUser(user);
+      });
+
+  @override
   Future<AuthUser> signIn({required String email, required String password}) =>
       _guard(() async {
         final res = await _client.auth.signInWithPassword(
@@ -134,6 +153,14 @@ class SupabaseAuthService implements AuthService {
       });
 
   @override
+  Future<void> signInWithGoogle() => _guard(() async {
+    await _client.auth.signInWithOAuth(
+      sb.OAuthProvider.google,
+      redirectTo: 'io.supabase.gayaku://login-callback',
+    );
+  });
+
+  @override
   Future<AuthUser?> signUp({
     required String email,
     required String password,
@@ -146,6 +173,16 @@ class SupabaseAuthService implements AuthService {
     );
     final user = res.user;
     if (user == null) throw const AuthException('Registrasi gagal.');
+
+    // Saat "Confirm email" aktif di Supabase, email yang sudah terdaftar
+    // mengembalikan user dengan identities kosong tanpa melempar error. Pesannya
+    // sama untuk kedua kemungkinan: memberi tahu mana yang terjadi berarti
+    // membocorkan apakah sebuah alamat sudah punya akun.
+    final identities = user.identities;
+    if (identities != null && identities.isEmpty) {
+      throw const AuthException(_emailTaken);
+    }
+
     // No session means the project requires email confirmation.
     return res.session == null ? null : _fromUser(user);
   });
@@ -154,8 +191,12 @@ class SupabaseAuthService implements AuthService {
   Future<void> signOut() => _guard(() => _client.auth.signOut());
 
   @override
-  Future<void> requestPasswordReset(String email) =>
-      _guard(() => _client.auth.resetPasswordForEmail(email.trim()));
+  Future<void> requestPasswordReset(String email) => _guard(
+    () => _client.auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: 'io.supabase.gayaku://login-callback',
+    ),
+  );
 
   @override
   Future<void> updatePassword(String newPassword) => _guard(() async {
@@ -193,6 +234,12 @@ class SupabaseAuthService implements AuthService {
     );
   }
 
+  /// Shown whether the address is free or taken. Naming the actual case would
+  /// let anyone test whether an email already has an account.
+  static const _emailTaken =
+      'Kalau email ini belum terdaftar, kami mengirim tautan konfirmasi. '
+      'Kalau sudah terdaftar, silakan masuk dengan akun tersebut.';
+
   /// Supabase error strings are English and shown to the user, so the ones a
   /// user can actually trigger get an Indonesian equivalent.
   static String _friendly(String message) {
@@ -201,11 +248,16 @@ class SupabaseAuthService implements AuthService {
       return 'Email atau password salah.';
     }
     if (lower.contains('already registered') ||
-        lower.contains('already exists')) {
-      return 'Email sudah terdaftar.';
+        lower.contains('already exists') ||
+        lower.contains('email_exists')) {
+      return _emailTaken;
     }
     if (lower.contains('password should be at least')) {
-      return 'Password minimal 6 karakter.';
+      // The project decides the minimum, and the message names it; fall back to
+      // the rule the sign-up form enforces.
+      final minimum = RegExp(r'at least (\d+)').firstMatch(lower)?.group(1);
+      return 'Password minimal ${minimum ?? 8} karakter, ada huruf besar, '
+          'huruf kecil, dan angka.';
     }
     if (lower.contains('unable to validate email')) {
       return 'Format email tidak valid.';
